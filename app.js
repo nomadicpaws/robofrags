@@ -1,8 +1,34 @@
-const storeConfig = {
-  email: "",
-  website: "",
-  checkout: {}
+// Public Stripe Payment Links only. Leave an entry empty until that product is ready.
+const paymentLinks = {
+  black: "",
+  "copper-coil": "",
+  "green-relay": "",
+  daybreak: "",
+  "oak-cabinet": "",
+  "ember-glass": "",
+  stillroom: "",
+  "open-circuit": "",
+  rafter: "",
+  "brass-weight": "",
+  "sage-ledger": "",
+  "cold-bench": "",
+  "ground-wire": ""
 };
+
+function paymentLink(id){
+  const value = paymentLinks[id];
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const isLocalPreview = location.protocol === "file:" || location.hostname === "localhost";
+    const validPath = /^\/[A-Za-z0-9]+\/?$/.test(url.pathname) ||
+      (isLocalPreview && /^\/test_[A-Za-z0-9]+\/?$/.test(url.pathname));
+    return url.origin === "https://buy.stripe.com" && !url.username && !url.password &&
+      validPath ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 const notes = ["Bergamot","Black pepper","Juniper","Lavender","Sage","Cinnamon","Cedar","Amber","Vetiver"];
 const wear = ["Everyday","Evening","Outdoors"];
@@ -37,7 +63,11 @@ const nameOf = (s) => s.id === "black" ? "Robofrags Black" : s.name;
 function updateCount(){get("count").textContent=bag.length;write("robofrags-bag",bag);}
 function add(item){bag.push(item);updateCount();renderBag();}
 function renderBag(){
-  show('<h2>Your bag</h2>'+(bag.length?'<ul class="bag-list"></ul>':'<p>Your bag is empty.</p>')+(bag.length?'<p>Use a product’s payment link once it is available.</p>':''));
+  const canPay = bag.some(item => paymentLink(item.id));
+  const message = canPay
+    ? "Each available item opens its own Stripe checkout. Confirm the price and quantity there."
+    : "Your selections are saved in this browser. Checkout is coming soon.";
+  show('<h2>Your bag</h2>' + (bag.length ? '<p>'+message+'</p><ul class="bag-list"></ul>' : '<p>Your bag is empty.</p>'));
   const list=modalBody.querySelector("ul");
   bag.forEach((item,i)=>{
     const row=document.createElement("li");
@@ -48,8 +78,13 @@ function renderBag(){
     remove.textContent="Remove";
     remove.onclick=()=>{bag.splice(i,1);updateCount();renderBag();};
     row.append(label,remove);
-    const url=storeConfig.checkout[item.id];
-    if(url){const pay=document.createElement("a");pay.href=url;pay.textContent="Pay for this item";row.append(pay);}
+    const url = paymentLink(item.id);
+    if (url) row.append(makeCheckoutLink(url, "Buy on Stripe"));
+    else if (canPay) {
+      const status = document.createElement("small");
+      status.textContent = "Checkout coming soon";
+      row.append(status);
+    }
     list.append(row);
   });
 }
@@ -114,16 +149,18 @@ function bindStore(){
   });
   get("women-catalog").innerHTML = women.map(s => "<article><h3>"+s.name+"</h3><p>"+s.line+"</p></article>").join("");
 }
+function makeCheckoutLink(url, label){
+  const link = document.createElement("a");
+  link.href = url;
+  link.className = "button";
+  link.textContent = label;
+  return link;
+}
+
 function bindProduct(){
   const id = get("product").dataset.id;
-  const url = storeConfig.checkout[id];
-  if (url) {
-    const pay = document.createElement("a");
-    pay.href = url;
-    pay.className = "button";
-    pay.textContent = "Continue to payment";
-    get("payment").replaceChildren(pay);
-  }
+  const url = paymentLink(id);
+  if (url) get("payment").replaceChildren(makeCheckoutLink(url, "Buy on Stripe"));
   const renderRating = () => {
     get("rating-status").textContent = ratings[id] ? "Your saved rating on this device: " + ratings[id] + "/5." : "No rating saved on this device.";
   };
@@ -140,3 +177,4 @@ if (get("store")) bindStore();
 if (get("product")) bindProduct();
 
 if (get("quiz")) bindFinder();
+
